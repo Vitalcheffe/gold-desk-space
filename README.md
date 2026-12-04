@@ -24,4 +24,12 @@ A live gold trading desk that shows **the whole research engine**, not just a ch
 
 **Paper intelligence only.** No orders are ever sent; no capital is at risk.
 
+## The same engine, three independent proofs
+
+- **This Space** — live replay in the browser (2y of H1 + 60d of M15, ~2,800 closed signals)
+- **GitHub** — the full source: https://github.com/VitalCheffe/gold-desk-space
+- **Kaggle** — the same walk-forward re-run in the cloud, with signal-level CSV output: https://www.kaggle.com/code/aminehrc/gold-desk-ai-xau-usd-walk-forward-signal-engine
+
+Local dry-run, HF Space and the Kaggle kernel all reproduce the same table (e.g. structure-shift: n=520, mean R +0.085, TP1 72%) — the engine is deterministic and the proof does not depend on where it runs.
+
 Built as the public terminal of the private Gold Desk research project.
