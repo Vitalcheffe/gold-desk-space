@@ -1,0 +1,390 @@
+/* GOLD DESK AI — Space frontend. Vanilla JS, zero deps.
+   Canvas candlestick engine + data wiring for the desk terminal. */
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const fmt = (x, d = 2) => x == null ? "—" : Number(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (x) => x == null ? "—" : (x >= 0 ? "+" : "") + Number(x).toFixed(2) + "%";
+const R = (x) => (x == null ? "—" : (x >= 0 ? "+" : "") + Number(x).toFixed(2) + "R");
+const cls = (x) => x == null ? "" : x >= 0 ? "pos" : "neg";
+
+/* ── state ─────────────────────────────────────────────── */
+const state = {
+  tf: "h1", bars: [], series: {}, view: { count: 150, offset: 0 },
+  overlay: null, fetchedAt: null, meta: null, sigByMethod: {},
+};
+
+/* ── canvas chart ─────────────────────────────────────── */
+const cv = $("candles"), ctx = cv.getContext("2d");
+const M = { l: 6, r: 70, t: 10, b: 24, vb: 0.16 };  // margins + volume band
+
+function ema(vals, n) {
+  const k = 2 / (n + 1); const e = [vals[0]];
+  for (let i = 1; i < vals.length; i++) e.push(vals[i] * k + e[i - 1] * (1 - k));
+  return e;
+}
+function buildSeries(bars) {
+  const c = bars.map(b => b.c);
+  const e20 = ema(c, 20), e50 = ema(c, 50);
+  const up = [], lo = [];
+  for (let i = 0; i < c.length; i++) {
+    if (i < 19) { up.push(NaN); lo.push(NaN); continue; }
+    let s = 0, s2 = 0;
+    for (let j = i - 19; j <= i; j++) { s += c[j]; s2 += c[j] * c[j]; }
+    const m = s / 20, v = Math.max(s2 / 20 - m * m, 0), sd = Math.sqrt(v);
+    up.push(m + 2 * sd); lo.push(m - 2 * sd);
+  }
+  return { e20, e50, up, lo };
+}
+
+function sizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w, h };
+}
+
+function draw() {
+  const { w, h } = sizeCanvas();
+  ctx.clearRect(0, 0, w, h);
+  const bars = state.bars, n = bars.length;
+  const cw = w - M.l - M.r, ch = h - M.t - M.b;
+  const volH = ch * M.vb, priceH = ch - volH - 6;
+  if (!n) { ctx.fillStyle = "#8b93a3"; ctx.font = "12px ui-monospace"; ctx.fillText("no data", 20, 30); return; }
+  const { count, offset } = state.view;
+  const i0 = Math.max(0, Math.min(n - 1, Math.floor(offset)));
+  const i1 = Math.min(n, i0 + Math.max(20, count));
+  const vis = bars.slice(i0, i1);
+  if (!vis.length) return;
+  let hi = -1e9, lo = 1e9, vmax = 0;
+  for (const b of vis) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); vmax = Math.max(vmax, b.v || 0); }
+  for (let k = i0; k < i1; k++) {  // include overlays in scale
+    if (!isNaN(state.series.up[k])) { hi = Math.max(hi, state.series.up[k]); lo = Math.min(lo, state.series.lo[k]); }
+  }
+  if (state.overlay) {
+    const o = state.overlay;
+    hi = Math.max(hi, o.sl, o.tp1, o.tp3, o.entry); lo = Math.min(lo, o.sl, o.tp1, o.tp3, o.entry);
+  }
+  const pad = (hi - lo) * 0.06; hi += pad; lo -= pad;
+  const y = (p) => M.t + (hi - p) / (hi - lo) * priceH;
+  const bw = cw / vis.length, x = (idx) => M.l + (idx - i0 + 0.5) * bw;
+
+  // grid + price axis
+  ctx.font = "10px ui-monospace"; ctx.textBaseline = "middle";
+  const steps = 6;
+  for (let g = 0; g <= steps; g++) {
+    const p = lo + (hi - lo) * g / steps, yy = y(p);
+    ctx.strokeStyle = "rgba(35,42,54,.55)"; ctx.beginPath();
+    ctx.moveTo(M.l, yy); ctx.lineTo(M.l + cw, yy); ctx.stroke();
+    ctx.fillStyle = "#6b7385"; ctx.fillText(fmt(p), M.l + cw + 8, yy);
+  }
+  // time axis (sparse)
+  ctx.fillStyle = "#6b7385"; ctx.textBaseline = "top";
+  const stepT = Math.max(1, Math.floor(vis.length / 6));
+  for (let k = 0; k < vis.length; k += stepT) {
+    const t = vis[k].t.slice(5, 16).replace("T", " ");
+    ctx.fillText(t, x(i0 + k) - 26, M.t + priceH + 10);
+  }
+  // volume
+  if (vmax > 0) {
+    for (let k = i0; k < i1; k++) {
+      const b = bars[k]; if (!b.v) continue;
+      const vh = (b.v / vmax) * (volH - 4);
+      ctx.fillStyle = b.c >= b.o ? "rgba(47,191,113,.35)" : "rgba(239,68,68,.35)";
+      ctx.fillRect(x(k) - bw * 0.32, M.t + priceH + 4, bw * 0.64, vh);
+    }
+  }
+  // bollinger (behind candles)
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(139,147,163,.4)";
+  ctx.beginPath();
+  for (let k = i0; k < i1; k++) { const v = state.series.up[k]; if (isNaN(v)) continue; ctx.lineTo(x(k), y(v)); }
+  ctx.stroke();
+  ctx.beginPath();
+  for (let k = i0; k < i1; k++) { const v = state.series.lo[k]; if (isNaN(v)) continue; ctx.lineTo(x(k), y(v)); }
+  ctx.stroke();
+  // candles
+  for (let k = i0; k < i1; k++) {
+    const b = bars[k], upC = b.c >= b.o;
+    ctx.strokeStyle = upC ? "#2fbf71" : "#ef4444";
+    ctx.fillStyle = upC ? "#2fbf71" : "#ef4444";
+    const xx = x(k);
+    ctx.beginPath(); ctx.moveTo(xx, y(b.h)); ctx.lineTo(xx, y(b.l)); ctx.stroke();
+    const bodyTop = y(Math.max(b.o, b.c)), bodyBot = y(Math.min(b.o, b.c));
+    ctx.fillRect(xx - Math.max(1.4, bw * 0.32), bodyTop, Math.max(2.8, bw * 0.64), Math.max(1, bodyBot - bodyTop));
+  }
+  // EMAs
+  const line = (arr, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
+    for (let k = i0; k < i1; k++) { const v = arr[k]; if (v == null || isNaN(v)) continue; ctx.lineTo(x(k), y(v)); }
+    ctx.stroke(); ctx.lineWidth = 1;
+  };
+  line(state.series.e20, "#d4a637");
+  line(state.series.e50, "#5b8bd6");
+  // last price
+  const last = bars[n - 1].c, ly = y(last);
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(230,233,240,.5)";
+  ctx.beginPath(); ctx.moveTo(M.l, ly); ctx.lineTo(M.l + cw, ly); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "#d4a637"; ctx.fillRect(M.l + cw + 4, ly - 8, 62, 16);
+  ctx.fillStyle = "#0a0c10"; ctx.font = "bold 10px ui-monospace"; ctx.textBaseline = "middle";
+  ctx.fillText(fmt(last), M.l + cw + 8, ly);
+  // signal overlay levels
+  if (state.overlay) {
+    const o = state.overlay, drawLvl = (p, color, tag) => {
+      if (p < lo || p > hi) return;
+      const yy = y(p);
+      ctx.strokeStyle = color; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(M.l, yy); ctx.lineTo(M.l + cw, yy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = color; ctx.font = "9px ui-monospace";
+      ctx.fillText(tag + " " + fmt(p, 1), M.l + 4, yy - 6);
+    };
+    drawLvl(o.entry, "#e6e9f0", "ENTRY");
+    drawLvl(o.sl, "#ef4444", "SL");
+    drawLvl(o.tp1, "#2fbf71", "TP1");
+    drawLvl(o.tp2, "#2fbf71", "TP2");
+    drawLvl(o.tp3, "#2fbf71", "TP3");
+  }
+  // crosshair
+  if (cross.x != null && cross.x > M.l && cross.x < M.l + cw) {
+    ctx.strokeStyle = "rgba(139,147,163,.45)"; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(cross.x, M.t); ctx.lineTo(cross.x, M.t + priceH); ctx.stroke();
+    if (cross.py != null) { ctx.beginPath(); ctx.moveTo(M.l, cross.py); ctx.lineTo(M.l + cw, cross.py); ctx.stroke(); }
+    ctx.setLineDash([]);
+    const k = i0 + Math.floor((cross.x - M.l) / bw);
+    if (bars[k]) {
+      const b = bars[k];
+      $("ohlc").innerHTML =
+        `<span>${b.t.slice(5, 16)}</span><span>O <b>${fmt(b.o)}</b></span>` +
+        `<span>H <b>${fmt(b.h)}</b></span><span>L <b>${fmt(b.l)}</b></span>` +
+        `<span>C <b class="${b.c >= b.o ? "c-up" : "c-dn"}">${fmt(b.c)}</b></span>`;
+      ctx.fillStyle = "#232a36"; const txt = fmt(b.c);
+      ctx.fillRect(M.l + cw + 4, cross.py - 8, 62, 16);
+      ctx.fillStyle = "#e6e9f0"; ctx.fillText(txt, M.l + cw + 8, cross.py);
+    }
+  } else { $("ohlc").innerHTML = ""; }
+}
+
+/* crosshair + zoom + pan */
+const cross = { x: null, y: null, py: null };
+cv.addEventListener("mousemove", (e) => {
+  const r = cv.getBoundingClientRect();
+  cross.x = e.clientX - r.left; cross.py = e.clientY - r.top;
+  draw();
+});
+cv.addEventListener("mouseleave", () => { cross.x = cross.py = null; draw(); });
+cv.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const f = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+  state.view.count = Math.max(30, Math.min(state.bars.length, Math.round(state.view.count * f)));
+  draw();
+}, { passive: false });
+let drag = null;
+cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, off: state.view.offset }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const bw = (cv.clientWidth - M.l - M.r) / state.view.count;
+  state.view.offset = Math.max(0, Math.min(state.bars.length - 30, drag.off - (e.clientX - drag.x) / bw));
+  draw();
+});
+cv.addEventListener("pointerup", () => { drag = null; });
+new ResizeObserver(() => draw()).observe(cv);
+
+/* ── data wiring ───────────────────────────────────────── */
+async function jget(url, timeout = 25000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+async function loadCandles() {
+  try {
+    const d = await jget(`/api/candles?tf=${state.tf}`);
+    if (d.error) throw new Error(d.error);
+    const fromEnd = state.bars.length - state.view.offset;
+    state.bars = d.bars; state.fetchedAt = d.fetched_at; state.meta = d.meta;
+    state.series = buildSeries(d.bars);
+    state.view.offset = Math.max(0, Math.min(d.bars.length - 30, d.bars.length - Math.min(state.view.count, fromEnd)));
+    draw();
+  } catch (e) { $("charthint").textContent = "chart data unavailable: " + e.message; }
+}
+
+document.querySelectorAll("#tftabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("#tftabs button").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); state.tf = b.dataset.tf; state.view = { count: 150, offset: 1e9 };
+  loadCandles();
+}));
+
+/* signals */
+async function loadSignals() {
+  try {
+    const d = await jget("/api/signals");
+    const el = $("siglist");
+    if (d.error) throw new Error(d.error);
+    $("sigsub").textContent = d.candidates.length + " setup(s) · closed bars · " + (d.fetched_at || "").slice(11, 16) + " UTC" + (d.macro_ok ? "" : " · macro abstaining");
+    state.sigByMethod = {};
+    d.candidates.forEach(c => state.sigByMethod[c.method + "|" + c.tf] = true);
+    if (!d.candidates.length) {
+      el.innerHTML = `<div class="flat"><div class="big">No setup — flat.</div>` +
+        `<div>The 13 hunters scanned the last closed M15 &amp; H1 bars and none of their ` +
+        `conditions fired. This is the honest state, not an error.</div></div>`;
+      return;
+    }
+    el.innerHTML = d.candidates.map((c, i) => {
+      const s = c.method_stats || {};
+      return `<div class="sigcard" data-i="${i}"><div class="sig-top">` +
+        `<span class="dirchip ${c.dir}">${c.dir.toUpperCase()}</span>` +
+        `<span class="meth">${c.method}</span><span class="tfs">${c.tf}</span>` +
+        `<span class="cat ${c.category}">${c.category}</span></div>` +
+        `<div class="why">${c.why}</div>` +
+        `<div class="lvls"><div class="k-entry"><label>entry</label><b>${fmt(c.entry, 1)}</b></div>` +
+        `<div class="k-sl"><label>SL</label><b>${fmt(c.sl, 1)}</b></div>` +
+        `<div class="k-tp"><label>TP1</label><b>${fmt(c.tp1, 1)}</b></div>` +
+        `<div class="k-tp"><label>risk</label><b>${fmt(c.risk, 1)}</b></div></div>` +
+        `<div class="mstats"><span>n=<b>${s.n ?? "—"}</b></span><span>mean <b class="${cls(s.mean_r)}">${R(s.mean_r)}</b></span>` +
+        `<span>TP1 <b>${s.tp1_rate != null ? (s.tp1_rate * 100).toFixed(0) + "%" : "—"}</b></span>` +
+        `<span>win <b>${s.win_rate != null ? (s.win_rate * 100).toFixed(0) + "%" : "—"}</b></span>` +
+        `<span>${c.family}</span></div></div>`;
+    }).join("");
+    el.querySelectorAll(".sigcard").forEach(card => card.addEventListener("click", () => {
+      el.querySelectorAll(".sigcard").forEach(c => c.classList.remove("sel"));
+      card.classList.add("sel");
+      state.overlay = d.candidates[+card.dataset.i];
+      draw();
+    }));
+  } catch (e) {
+    $("siglist").innerHTML = `<div class="errorbox">signal engine unavailable: ${e.message}</div>`;
+  }
+}
+
+/* scoreboard */
+async function loadMethods() {
+  try {
+    const [m, bt] = await Promise.all([jget("/api/methods"), jget("/api/backtest", 60000)]);
+    const el = $("methods");
+    if (m.error) throw new Error(m.error);
+    const win = bt.error ? null : bt;
+    if (win) {
+      $("winbadge").textContent =
+        `live replay: ${(win.window_bars.m15 || 0).toLocaleString()} M15 · ${(win.window_bars.h1 || 0).toLocaleString()} H1 bars` +
+        ` · ${Object.values(win.closed_signals || {}).reduce((a, b) => a + b, 0)} closed signals`;
+    }
+    let rows = `<table><thead><tr><th>method</th><th>cat</th><th>tf</th><th>family</th>` +
+      `<th>what it hunts</th><th>archive n</th><th>archive mean R</th><th>TP1</th><th>win</th>` +
+      `<th>window n</th><th>window mean R</th><th>TP1</th><th>win</th><th>now</th></tr></thead><tbody>`;
+    for (const meth of m.methods) {
+      const a = meth.archive_backtest || {};
+      let w = null;
+      if (win) {
+        const st = (win.tf[meth.tf] || {})[meth.name];
+        if (st) w = st;
+      }
+      const fired = state.sigByMethod[meth.name + "|" + meth.tf] === true;
+      rows += `<tr><td class="m"><b>${meth.name}</b></td>` +
+        `<td><span class="cat ${meth.category}">${meth.category}</span></td>` +
+        `<td>${meth.tf}</td><td>${meth.family}</td>` +
+        `<td class="cell-desc">${meth.desc}${meth.needs_macro ? '<span class="tag">macro ctx</span>' : ""}</td>` +
+        `<td>${a.n ?? "—"}</td><td class="${cls(a.mean_r)}">${R(a.mean_r)}</td>` +
+        `<td>${a.tp1_rate != null ? (a.tp1_rate * 100).toFixed(0) + "%" : "—"}</td>` +
+        `<td>${a.win_rate != null ? (a.win_rate * 100).toFixed(0) + "%" : "—"}</td>` +
+        `<td>${w ? (w.n ?? "—") : "—"}</td>` +
+        `<td class="${w ? cls(w.mean_r) : ""}">${w ? R(w.mean_r) : "—"}</td>` +
+        `<td>${w && w.tp1_rate != null ? (w.tp1_rate * 100).toFixed(0) + "%" : "—"}</td>` +
+        `<td>${w && w.win_rate != null ? (w.win_rate * 100).toFixed(0) + "%" : "—"}</td>` +
+        `<td>${fired ? '<span class="pos">✓ fired</span>' : '<span style="color:#6b7385">·</span>'}</td></tr>`;
+    }
+    el.innerHTML = rows + "</tbody></table>" + (bt.error ? `<div class="errorbox">live window replay failed: ${bt.error}</div>` : "");
+  } catch (e) {
+    $("methods").innerHTML = `<div class="errorbox">methods unavailable: ${e.message}</div>`;
+  }
+}
+
+/* indicators */
+async function loadIndicators() {
+  try {
+    const d = await jget("/api/indicators");
+    const el = $("indgrid");
+    if (d.error) throw new Error(d.error);
+    $("indsub").textContent = d.n_indicators + " live · " + (d.fetched_at || "").slice(11, 16) + " UTC";
+    el.innerHTML = d.indicators.map(i =>
+      `<div class="ind"><div class="n"><span>${i.name}</span><span class="tfm">${i.tf}</span></div>` +
+      `<div class="v"><span class="st ${i.state}"></span>${i.value}</div>` +
+      `<div class="note">${i.note}</div></div>`).join("");
+  } catch (e) {
+    $("indgrid").innerHTML = `<div class="errorbox">indicators unavailable: ${e.message}</div>`;
+  }
+}
+
+/* macro + prediction */
+async function loadMacro() {
+  try {
+    const d = await jget("/api/macro");
+    const el = $("macro");
+    if (d.error) throw new Error(d.error);
+    el.innerHTML = d.quotes.map(q =>
+      `<div class="mq"><div class="n">${q.label}</div><div class="v">${fmt(q.price)}</div>` +
+      `<div class="c ${cls(q.chg_pct)}">${pct(q.chg_pct)} 1d</div></div>`).join("");
+  } catch (e) {
+    $("macro").innerHTML = `<div class="errorbox">macro unavailable: ${e.message}</div>`;
+  }
+}
+async function loadPrediction() {
+  try {
+    const d = await jget("/api/predictions");
+    const el = $("pred");
+    if (d.error) throw new Error(d.error);
+    el.innerHTML = `<h3>Naive prediction — the honest baseline</h3>` +
+      `<div class="row"><span>as of</span><b>${d.as_of}</b></div>` +
+      `<div class="row"><span>last close</span><b>${fmt(d.last_close)}</b></div>` +
+      `<div class="row"><span>T+1 point</span><b>${fmt(d.t1.point)}</b></div>` +
+      `<div class="row"><span>T+1 95% band</span><b>${fmt(d.t1.lo, 0)} – ${fmt(d.t1.hi, 0)}</b></div>` +
+      `<div class="row"><span>T+2 95% band</span><b>${fmt(d.t2.lo, 0)} – ${fmt(d.t2.hi, 0)}</b></div>` +
+      `<div class="note" style="margin-top:8px">${d.note}</div>`;
+  } catch (e) {
+    $("pred").innerHTML = `<div class="errorbox">prediction unavailable: ${e.message}</div>`;
+  }
+}
+
+/* header overview */
+let lastSpot = null;
+async function loadOverview() {
+  try {
+    const d = await jget("/api/overview");
+    const el = $("spot");
+    if (d.spot != null) {
+      el.textContent = fmt(d.spot);
+      el.className = "px";
+      if (lastSpot != null && d.spot !== lastSpot) {
+        el.classList.add(d.spot > lastSpot ? "up" : "down");
+        setTimeout(() => { el.classList.remove("up", "down"); }, 900);
+      }
+      lastSpot = d.spot;
+    }
+    $("spotchg").innerHTML = d.day_chg_pct == null ? "" :
+      `1d <b class="${cls(d.day_chg_pct)}">${pct(d.day_chg_pct)}</b>`;
+    $("session").textContent = d.session || "—";
+    $("src").textContent = "src: " + (d.spot_source || "?");
+    $("pulse").className = "pulse" + (d.bars && d.bars.h1 > 50 ? "" : " stale");
+  } catch (e) { $("spotchg").textContent = "feed down"; $("pulse").className = "pulse stale"; }
+}
+
+/* clocks + loops */
+setInterval(() => {
+  const t = new Date().toISOString();
+  $("clock").textContent = t.slice(11, 19) + " UTC";
+}, 1000);
+
+loadOverview(); loadCandles(); loadSignals();
+setTimeout(loadMethods, 1200);        // after scan so "fired" marks show
+setTimeout(() => { loadIndicators(); loadMacro(); loadPrediction(); }, 800);
+setInterval(loadOverview, 10000);
+setInterval(loadCandles, 60000);
+setInterval(loadSignals, 60000);
+setInterval(loadIndicators, 300000);
+setInterval(loadMacro, 300000);
+setInterval(loadPrediction, 300000);
+setInterval(loadMethods, 300000);

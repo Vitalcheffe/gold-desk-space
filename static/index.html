@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GOLD DESK AI — XAU/USD Intelligence</title>
+<meta name="description" content="Live XAU/USD desk: candles, 13-method signal engine, walk-forward proofs, 20+ indicators, macro cross-asset panel and honest naive predictions. Paper intelligence only.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x1F4B0;</text></svg>">
+</head>
+<body>
+<header class="bar">
+  <div class="hbar">
+    <div class="brand">
+      <div class="logo">Au</div>
+      <h1>GOLD DESK <span>AI</span><small>XAU/USD intelligence · paper only</small></h1>
+    </div>
+    <div class="spot">
+      <span class="px" id="spot">—</span>
+      <span class="chg" id="spotchg">…</span>
+    </div>
+    <div class="hmeta">
+      <span class="pulse" id="pulse"></span>
+      <span class="sess" id="session">—</span>
+      <span id="clock">—</span>
+      <span id="src" title="data source"></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- main row: chart + signals -->
+  <div class="grid-main">
+
+    <section class="panel">
+      <div class="ph">
+        <h2>XAU/USD — GC=F basis-shifted to spot</h2>
+        <div class="tftabs" id="tftabs">
+          <button data-tf="m15">M15</button>
+          <button data-tf="h1" class="on">H1</button>
+          <button data-tf="h4">H4</button>
+          <button data-tf="d1">D1</button>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="lg"><i style="background:#d4a637"></i>EMA 20</span>
+        <span class="lg"><i style="background:#5b8bd6"></i>EMA 50</span>
+        <span class="lg"><i style="background:rgba(139,147,163,.5)"></i>BB 20·2</span>
+        <span class="ohlc" id="ohlc"></span>
+      </div>
+      <div class="chartbox"><canvas id="candles"></canvas></div>
+      <div class="hint" id="charthint">drag = pan · wheel = zoom · click a signal card to project its levels on the chart</div>
+    </section>
+
+    <section class="panel">
+      <div class="ph">
+        <h2>Signal engine — live scan</h2>
+        <span class="sub" id="sigsub">…</span>
+      </div>
+      <div class="pb" id="siglist"><div class="loading">scanning closed bars…</div></div>
+    </section>
+  </div>
+
+  <!-- methods scoreboard -->
+  <section class="panel" style="margin-top:14px">
+    <div class="ph">
+      <h2>Methods scoreboard — 13 hunters, walk-forward</h2>
+      <span class="catlegend">
+        <span class="cat research">research</span>
+        <span class="cat experimental">experimental</span>
+        <span class="cat validated">validated</span>
+      </span>
+      <span class="sub" id="winbadge"></span>
+    </div>
+    <div class="pb scrollx" id="methods"><div class="loading">loading methods…</div></div>
+    <div class="hint">archive = the desk's own walk-forward replay (5000-bar history, Nov 27 2026) · window = replay re-run live on the bars currently loaded above · R = SL distance · partial TPs 50/30/20 · SL counted first when a bar touches both.</div>
+  </section>
+
+  <!-- lower row: indicators + macro/prediction -->
+  <div class="grid-lower">
+    <section class="panel">
+      <div class="ph"><h2>Indicator panel — live</h2><span class="sub" id="indsub"></span></div>
+      <div class="pb"><div class="indgrid" id="indgrid"><div class="loading">computing…</div></div></div>
+    </section>
+
+    <section class="panel">
+      <div class="ph"><h2>Macro &amp; prediction</h2></div>
+      <div class="pb">
+        <div class="macrow" id="macro"></div>
+        <div class="pred" id="pred" style="margin-top:12px">
+          <h3>Naive prediction — the honest baseline</h3>
+          <div class="loading">computing…</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <div><b>GOLD DESK AI</b> — an autonomous XAU/USD analyst. Everything here is <b>paper intelligence</b>: no orders are ever sent, no capital is at risk.</div>
+    <div class="rules">
+      <div><b>No cherry-picking.</b> Signal stats come from chronological walk-forward replays where a method never sees the bar it is evaluated on. If a bar touches SL and TP, SL is counted first.</div>
+      <div><b>No decorative numbers.</b> No model gets published until it beats the naive in validation. Until then, the naive IS the prediction — that rule, not marketing, decides what you see.</div>
+      <div><b>Provenance always shown.</b> Candles are COMEX GC=F shifted to the gold spot by a measured basis (Yahoo chart v8, keyless); spot from gold-api.com; macro from Yahoo quotes. Sources appear in the header.</div>
+    </div>
+    <div>Engine: signals-v1 · 13 hunting methods · evaluation with partials 50/30/20 · categories research → experimental → validated promote only on walk-forward proof, never by hand. <span style="color:#6b7385">This Space mirrors the private Gold Desk research project; methods_db stats are snapshots of its replay archive.</span></div>
+  </footer>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
