@@ -6,6 +6,7 @@ macro via Yahoo quotes. Paper intelligence only — no orders, ever.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 from datetime import datetime, timezone
@@ -109,6 +110,20 @@ def get_methods() -> dict:
                       "promotion": "walk-forward proof only, never manual",
                       "partials": "TP1/TP2/TP3 = 50/30/20",
                       "r_unit": "R = SL distance of entry"}}
+
+
+@app.get("/api/money")
+def get_money() -> dict:
+    """Deep 8-year proof layer: Dukascopy XAUUSD spot BID H1 (2018-2026)
+    replayed through the verbatim engine, with t-tests, survivor portfolio,
+    friction math and the go-live gates. Embedded snapshot, labeled by date.
+    Dataset: kaggle.com/datasets/aminehrc/gold-desk-ai-xauusd-deep-walkforward
+    """
+    deep = Path(__file__).resolve().parent / "deep_stats.json"
+    try:
+        return json.loads(deep.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"money data unavailable: {e}"}
 
 
 @app.get("/api/predictions")

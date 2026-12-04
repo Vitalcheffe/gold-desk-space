@@ -349,6 +349,132 @@ async function loadPrediction() {
   }
 }
 
+/* ── money tab: the deep 8-year proof ─────────────────── */
+function drawEquityCurve(cv2, seriesList) {
+  const c2 = cv2.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv2.clientWidth, h = cv2.clientHeight;
+  if (cv2.width !== w * dpr || cv2.height !== h * dpr) { cv2.width = w * dpr; cv2.height = h * dpr; }
+  c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c2.clearRect(0, 0, w, h);
+  const M2 = { l: 46, r: 12, t: 10, b: 20 };
+  const cw = w - M2.l - M2.r, chh = h - M2.t - M2.b;
+  let hi = -1e9, lo = 1e9;
+  for (const s of seriesList) for (const p of s.pts) { hi = Math.max(hi, p[1]); lo = Math.min(lo, p[1]); }
+  if (lo > 0) lo = 0; if (hi < 0) hi = 0;
+  const pad = (hi - lo) * 0.06 || 1; hi += pad; lo -= pad;
+  const y = (v) => M2.t + (hi - v) / (hi - lo) * chh;
+  // grid
+  c2.font = "10px ui-monospace"; c2.textBaseline = "middle";
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4, yy = y(v);
+    c2.strokeStyle = v === 0 ? "rgba(230,233,240,.35)" : "rgba(35,42,54,.55)";
+    if (v === 0) { c2.setLineDash([5, 4]); }
+    c2.beginPath(); c2.moveTo(M2.l, yy); c2.lineTo(M2.l + cw, yy); c2.stroke();
+    c2.setLineDash([]);
+    c2.fillStyle = "#6b7385"; c2.fillText(Number(v).toFixed(0), 6, yy);
+  }
+  // x labels (years)
+  const t0 = Date.parse(seriesList[0].pts[0][0].replace(" ", "T") + "Z");
+  const t1 = Date.parse(seriesList[seriesList.length - 1].pts[seriesList[seriesList.length - 1].pts.length - 1][0].replace(" ", "T") + "Z");
+  c2.fillStyle = "#6b7385"; c2.textBaseline = "top";
+  for (let yr = 2019; yr <= 2026; yr++) {
+    const d = Date.parse(yr + "-01-01T00:00:00Z");
+    if (d < t0 || d > t1) continue;
+    const xx = M2.l + (d - t0) / (t1 - t0) * cw;
+    c2.fillText(String(yr), xx - 12, M2.t + chh + 4);
+  }
+  // series
+  for (const s of seriesList) {
+    c2.strokeStyle = s.color; c2.lineWidth = s.width || 1.5; c2.beginPath();
+    s.pts.forEach((p, k) => {
+      const d = Date.parse(p[0].replace(" ", "T") + "Z");
+      const xx = M2.l + (d - t0) / (t1 - t0) * cw;
+      if (k === 0) c2.moveTo(xx, y(p[1])); else c2.lineTo(xx, y(p[1]));
+    });
+    c2.stroke(); c2.lineWidth = 1;
+  }
+}
+
+async function loadMoney() {
+  try {
+    const d = await jget("/api/money", 40000);
+    const el = $("money");
+    if (d.error) throw new Error(d.error);
+    const a = d.analysis || {}, v = a.verdict || {}, sc = a.survivors_combo || {};
+    const mo = d.money || {};
+    $("moneysub").textContent = "window " + (d.window.first || "").slice(0, 10) + " → " + (d.window.last || "").slice(0, 10) + " · " + (d.window.bars || 0).toLocaleString() + " bars · generated " + (d.generated_at || "").slice(0, 10);
+    const killed = new Set(v.kill_8y || []);
+    const kept = new Set(v.keep_candidates || []);
+    // verdict banner
+    let html = `<div class="verdict">` +
+      `<div class="vhead">8 years of proof: no net edge today — the machine says NO to real money, and that is the product working.</div>` +
+      `<div class="vbody">${v.why || ""}</div></div>`;
+    // curves
+    html += `<div class="mgrid">` +
+      `<div class="mc"><div class="mtitle">Equity in R — 8 years, walk-forward, 1 R = SL distance</div>` +
+      `<canvas id="eqcurve" style="width:100%;height:270px"></canvas>` +
+      `<div class="leg">` +
+      `<span class="lg"><i style="background:#ef4444"></i>all 7 H1 methods (${d.portfolio_all_h1.n} trades · ${R(d.portfolio_all_h1.total_r)} total)</span>` +
+      `<span class="lg"><i style="background:#d4a637"></i>survivors combo ${kArr(sc.methods)} (${sc.n} · ${R(sc.total_r)})</span>` +
+      `<span class="lg"><i style="background:#5b8bd6"></i>structure-shift alone (${d.portfolio_structure_shift.n} · ${R(d.portfolio_structure_shift.total_r)})</span>` +
+      `</div></div>`;
+    // money translation
+    const t0 = (mo.table || [])[0] || {};
+    html += `<div class="mc mcards">` +
+      `<div class="mtitle">Money translation — the honest arithmetic</div>` +
+      `<div class="kcard"><label>median SL distance</label><b>${fmt(mo.median_risk_usd)} $</b><span>per trade, H1 engine</span></div>` +
+      `<div class="kcard"><label>friction / trade</label><b>${fmt((mo.friction_per_lot_usd || 0) * (t0.lots || 0))} $</b><span>${t0.friction_pct_of_r}% of R at 0.5% risk</span></div>` +
+      `<div class="kcard neg"><label>net expectancy</label><b>${(sc.net_mean_r_after_friction >= 0 ? "+" : "") + sc.net_mean_r_after_friction.toFixed(3)} R</b><span>after friction — the gate that fails</span></div>` +
+      `<div class="kcard neg"><label>at $10k · 0.5% risk</label><b>${fmt(sc.monthly_usd_at_risk50)} $</b><span>expected per month, survivors only</span></div>` +
+      `</div></div>`;
+    // per-method table
+    html += `<div class="mtitle" style="margin-top:14px">Deep per-method evidence — t-tests over 8 years</div>` +
+      `<table class="mtable"><thead><tr><th>method</th><th>n</th><th>mean R</th><th>t-stat</th><th>P(edge&gt;0)</th>` +
+      `<th>1st half</th><th>2nd half</th><th>8-year verdict</th></tr></thead><tbody>`;
+    const names = Object.keys(d.per_method || {});
+    names.sort((x, y2) => (d.per_method[y2].mean_r || 0) - (d.per_method[x].mean_r || 0));
+    for (const name of names) {
+      const st = d.per_method[name], t = st.t_stat || {};
+      const verdict = killed.has(name) ? `<span class="cat kill">falsified — kill from live</span>`
+        : kept.has(name) ? `<span class="cat keep">survivor candidate</span>`
+        : `<span class="cat research">insufficient</span>`;
+      html += `<tr><td class="m"><b>${name}</b></td><td>${st.n}</td>` +
+        `<td class="${cls(st.mean_r)}">${R(st.mean_r)}</td><td>${t.t ?? "—"}</td>` +
+        `<td>${t.p_pos != null ? (t.p_pos * 100).toFixed(0) + "%" : "—"}</td>` +
+        `<td class="${cls(st.halves[0])}">${R(st.halves[0])}</td>` +
+        `<td class="${cls(st.halves[1])}">${R(st.halves[1])}</td><td>${verdict}</td></tr>`;
+    }
+    html += `</tbody></table>`;
+    // gates
+    html += `<div class="mtitle" style="margin-top:14px">When does real money start? — the four gates, measured not promised</div><div class="gates">`;
+    for (const g of (a.gates || [])) {
+      html += `<div class="gate ${g.done ? "done" : "open"}"><div class="gid">${g.id}</div>` +
+        `<div><b>${g.label}</b><span>${g.detail}</span></div></div>`;
+    }
+    html += `</div>`;
+    // the ladder text
+    html += `<div class="answer"><h3>The honest answer to "when do I start making real money"</h3>` +
+      `<p>${v.money_answer || ""}</p>` +
+      `<p class="src">Deep layer: Dukascopy XAU/USD spot BID H1 candles (public datafeed, keyless, .bi5 decoded) · 47,266 closed bars · 7,666 closed signals · engine verbatim from the kernel. Friction model from the desk's own cost constants (spread 0.35 $/oz London, slippage 0.08 $/side, commission 7 $/lot RT). R = risk unit (SL distance); every number above is computed, none invented.</p></div>`;
+    el.innerHTML = html;
+    // curves
+    drawEquityCurve($("eqcurve"), [
+      { pts: d.portfolio_all_h1.curve, color: "#ef4444", width: 1.2 },
+      { pts: sc.curve || [], color: "#d4a637", width: 1.8 },
+      { pts: d.portfolio_structure_shift.curve, color: "#5b8bd6", width: 1.2 },
+    ]);
+    new ResizeObserver(() => drawEquityCurve($("eqcurve"), [
+      { pts: d.portfolio_all_h1.curve, color: "#ef4444", width: 1.2 },
+      { pts: sc.curve || [], color: "#d4a637", width: 1.8 },
+      { pts: d.portfolio_structure_shift.curve, color: "#5b8bd6", width: 1.2 },
+    ])).observe($("eqcurve"));
+  } catch (e) {
+    $("money").innerHTML = `<div class="errorbox">money evidence unavailable: ${e.message}</div>`;
+  }
+}
+function kArr(a) { return a ? " [" + a.join(" + ") + "]" : ""; }
+
 /* header overview */
 let lastSpot = null;
 async function loadOverview() {
@@ -381,6 +507,7 @@ setInterval(() => {
 loadOverview(); loadCandles(); loadSignals();
 setTimeout(loadMethods, 1200);        // after scan so "fired" marks show
 setTimeout(() => { loadIndicators(); loadMacro(); loadPrediction(); }, 800);
+setTimeout(loadMoney, 1500);
 setInterval(loadOverview, 10000);
 setInterval(loadCandles, 60000);
 setInterval(loadSignals, 60000);

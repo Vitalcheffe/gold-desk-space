@@ -33,3 +33,29 @@ A live gold trading desk that shows **the whole research engine**, not just a ch
 Local dry-run, HF Space and the Kaggle kernel all reproduce the same table (e.g. structure-shift: n=520, mean R +0.085, TP1 72%) — the engine is deterministic and the proof does not depend on where it runs.
 
 Built as the public terminal of the private Gold Desk research project.
+
+## The money question — the 8-year deep proof (Dec 2026)
+
+New panel: **"The money question — 8-year deep proof."** The same engine,
+verbatim, replayed over **8 years of XAU/USD spot BID H1 candles**
+(Dukascopy public datafeed, 47,266 bars, 2018-12 → 2026-11) — a deeper and
+deliberately different data layer than the 2y GC=F window, labeled and never
+mixed. What it shows, honestly:
+
+- **No net tradeable edge today.** Over 8 years and 7,666 closed signals no
+  method is positive at statistical significance. Best candidate:
+  macro-alignment +0.056 R (n=707, t=1.44). structure-shift is
+  regime-dependent (positive 2022/2025/2026, flat overall).
+- **Four methods are falsified** over 8 years (mean R < 0 with t < −1.6):
+  range-reversion, macd-flip, rsi-divergence, rsi-div-tight.
+- **Friction math from the desk's own cost constants:** at $10k equity and
+  0.5% risk, friction is 5.8% of R per trade; the survivors' net expectancy
+  is −0.04 R/trade ≈ −$60/month. P(a 30-trade series is positive) = 55% —
+  a coin flip.
+- **The four measured go-live gates** (falsification → regime filter →
+  30-day live paper series → net expectancy > 0): all closed today, and the
+  machine re-measures them every day. Real money starts only when they open,
+  at 0.5% risk per trade, never above 1%.
+
+Signal-level data behind this panel:
+https://www.kaggle.com/datasets/aminehrc/gold-desk-ai-xauusd-deep-walkforward
