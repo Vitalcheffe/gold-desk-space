@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GOLD DESK AI — XAU/USD Intelligence</title>
-<meta name="description" content="Live XAU/USD desk: candles, 13-method signal engine, walk-forward proofs, 20+ indicators, macro cross-asset panel and honest naive predictions. Paper intelligence only.">
+<meta name="description" content="Live XAU/USD desk: candles, 13-method signal engine, walk-forward proofs, a LIVE forward track record journal, 20+ indicators, macro cross-asset panel and honest naive predictions. Paper intelligence only.">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x1F4B0;</text></svg>">
 </head>
@@ -75,6 +75,16 @@
     </div>
     <div class="pb scrollx" id="methods"><div class="loading">loading methods…</div></div>
     <div class="hint">archive = the desk's own walk-forward replay (5000-bar history, Nov 27 2026) · window = replay re-run live on the bars currently loaded above · R = SL distance · partial TPs 50/30/20 · SL counted first when a bar touches both.</div>
+  </section>
+
+  <!-- live track record: the forward journal (G3 instrument) -->
+  <section class="panel" style="margin-top:14px">
+    <div class="ph">
+      <h2>Live track record — the forward journal</h2>
+      <span class="sub" id="jrsub">…</span>
+    </div>
+    <div class="pb" id="journal"><div class="loading">loading journal…</div></div>
+    <div class="hint">live = recorded in real time from the moment this journal booted · warm-up = replay of the previous 30 days, context only, never counted as live proof · every row evaluated with the replay rules (SL first when a bar touches both, partial TPs 50/30/20, timeout) · raw record mirrored to the public dataset <a href="https://huggingface.co/datasets/VitalCheffe/gold-desk-journal" target="_blank" rel="noopener">VitalCheffe/gold-desk-journal</a> so it survives restarts and can be verified by anyone.</div>
   </section>
 
   <!-- money tab: the deep 8-year proof -->

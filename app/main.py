@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from . import data as d
 from . import engine
 from . import indicators
+from . import journal
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 NOW = lambda: datetime.now(timezone.utc)  # noqa: E731
@@ -124,6 +125,48 @@ def get_money() -> dict:
         return json.loads(deep.read_text(encoding="utf-8"))
     except Exception as e:  # noqa: BLE001
         return {"error": f"money data unavailable: {e}"}
+
+
+@app.get("/api/journal")
+def get_journal() -> JSONResponse:
+    """Live forward track record: actives, closed rows, event ticker.
+    Each call also advances the journal through the newest closed bars
+    (throttled internally); the raw record is mirrored to the public
+    HF dataset VitalCheffe/gold-desk-journal."""
+    try:
+        tick = journal.tick()
+        out = journal.get()
+        out["tick"] = tick
+        return JSONResponse(out)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"journal failed: {e}"}, status_code=503)
+
+
+@app.get("/api/performance")
+def get_performance() -> JSONResponse:
+    """The G3 instrument: live stats, equity curves in R, per-method table
+    and the gate meters (G3 live-paper days, G4 net expectancy after
+    friction). Live rows only count toward the gates — warm-up replay rows
+    are labelled context, never proof."""
+    try:
+        journal.tick()
+        return JSONResponse(journal.performance())
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"performance failed: {e}"},
+                            status_code=503)
+
+
+@app.post("/api/subscribe")
+def subscribe(payload: dict) -> JSONResponse:
+    """Lead capture: email + optional note -> PRIVATE dataset
+    VitalCheffe/gold-desk-waitlist. Stored nowhere public, never shared."""
+    try:
+        res = journal.subscribe(str(payload.get("email") or ""),
+                                str(payload.get("note") or ""))
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"subscribe failed: {e}"},
+                            status_code=500)
 
 
 @app.get("/api/predictions")

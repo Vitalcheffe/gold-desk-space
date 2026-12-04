@@ -374,11 +374,14 @@ function drawEquityCurve(cv2, seriesList) {
     c2.setLineDash([]);
     c2.fillStyle = "#6b7385"; c2.fillText(Number(v).toFixed(0), 6, yy);
   }
-  // x labels (years)
-  const t0 = Date.parse(seriesList[0].pts[0][0].replace(" ", "T") + "Z");
-  const t1 = Date.parse(seriesList[seriesList.length - 1].pts[seriesList[seriesList.length - 1].pts.length - 1][0].replace(" ", "T") + "Z");
+  // x labels (years) — domain from the non-empty series
+  const nonEmpty = seriesList.filter(s2 => s2.pts && s2.pts.length);
+  if (!nonEmpty.length) return;
+  const t0 = Date.parse(nonEmpty[0].pts[0][0].replace(" ", "T") + "Z");
+  const lastPts = nonEmpty[nonEmpty.length - 1].pts;
+  const t1 = Date.parse(lastPts[lastPts.length - 1][0].replace(" ", "T") + "Z");
   c2.fillStyle = "#6b7385"; c2.textBaseline = "top";
-  for (let yr = 2019; yr <= 2026; yr++) {
+  for (let yr = new Date(t0).getUTCFullYear(); yr <= new Date(t1).getUTCFullYear(); yr++) {
     const d = Date.parse(yr + "-01-01T00:00:00Z");
     if (d < t0 || d > t1) continue;
     const xx = M2.l + (d - t0) / (t1 - t0) * cw;
@@ -475,6 +478,158 @@ async function loadMoney() {
 }
 function kArr(a) { return a ? " [" + a.join(" + ") + "]" : ""; }
 
+/* ── live track record: the forward journal ────────────── */
+const RES_LABEL = { sl: "SL hit", tp3: "TP3 full", tp2: "TP2 leg", tp1: "TP1 leg", timeout: "timeout" };
+const resBadge = (r) => `<span class="resb ${r === "sl" ? "bad" : r === "timeout" ? "flat" : "good"}">${RES_LABEL[r] || r}</span>`;
+const orgBadge = (o) => `<span class="orgb ${o === "live" ? "live" : "replay"}">${o === "live" ? "LIVE" : "warm-up"}</span>`;
+
+function drawJrCurve(cv2, seriesList) {
+  const ok = seriesList.filter(s => s.pts && s.pts.length);
+  if (!ok.length) return false;
+  drawEquityCurve(cv2, seriesList);
+  return true;
+}
+
+async function loadJournal() {
+  try {
+    const [jr, pf] = await Promise.all([jget("/api/journal", 60000), jget("/api/performance", 60000)]);
+    if (jr.error && pf.error) throw new Error(jr.error);
+    const el = $("journal");
+    const live = pf.live || null, all = pf.all || null, g3 = pf.g3, g4 = pf.g4;
+    $("jrsub").textContent =
+      `booted ${(pf.live_since || "").slice(0, 10)} · ${g3.days.toFixed(1)} day(s) live · ${live ? live.n : 0} live closed · ${(pf.active_now || 0)} active now`;
+
+    let html = `<div class="jrgrid">`;
+    const chip = (label, val, cls2, note) =>
+      `<div class="jrcard ${cls2 || ""}"><label>${label}</label><b>${val}</b><span>${note}</span></div>`;
+    html += chip("live paper days", `${Math.min(g3.days, 99).toFixed(1)}<i>/30</i>`, "",
+      `G3 meter — since ${((pf.live_since || "").slice(0, 10))}`);
+    html += chip("live closed", live ? live.n : 0, "", `of ${(all ? all.n : 0)} total (warm-up incl.)`);
+    html += chip("live win rate", live && live.n ? (live.win_rate * 100).toFixed(0) + "%" : "—", "", `all: ${all && all.n ? (all.win_rate * 100).toFixed(0) + "%" : "—"}`);
+    html += chip("live net R", live ? R(live.total_r) : "—", live && live.total_r >= 0 ? "good" : "bad", `mean ${live ? R(live.mean_r) : "—"} · PF ${live && live.pf != null ? live.pf.toFixed(2) : "—"}`);
+    html += chip("max DD (all)", all ? R(-all.max_dd_r) : "—", "", `streak ${all ? all.streak : 0} · avg bars ${all ? all.avg_bars : "—"}`);
+    html += chip("G4 net expectancy", g4.net_mean_r != null ? R(g4.net_mean_r) + "<i>/trade</i>" : "needs 5+ live", (g4.net_mean_r != null && g4.net_mean_r > 0) ? "good" : "bad", `after ${g4.friction_r}R friction (desk costs)`);
+    html += `</div>`;
+
+    // equity curve + gate meters
+    html += `<div class="mgrid">` +
+      `<div class="mc"><div class="mtitle">Cumulative R — closed journal rows, chronological</div>` +
+      `<canvas id="jrcurve" style="width:100%;height:230px"></canvas>` +
+      `<div class="leg"><span class="lg"><i style="background:#d4a637"></i>all rows (${(all ? all.n : 0)} · ${R(all ? all.total_r : 0)})</span>` +
+      `<span class="lg"><i style="background:#2fbf71"></i>live only (${(live ? live.n : 0)} · ${R(live ? live.total_r : 0)})</span></div></div>` +
+      `<div class="mc gatesbox"><div class="mtitle">The two live gates this journal measures</div>` +
+      `<div class="gate ${(g3.open ? "open" : "done")}"><div class="gid">G3</div><div><b>30 days live paper</b>` +
+      `<span>day ${g3.days.toFixed(1)} of 30 · live net ${R(g3.live_net_r)} · ${g3.live_n} closed — opens when the 30-day live series is net positive after friction</span></div></div>` +
+      `<div class="gate ${(g4.open ? "open" : "done")}"><div class="gid">G4</div><div><b>Net expectancy &gt; 0</b>` +
+      `<span>live mean ${R(live ? live.mean_r : null)} − friction ${g4.friction_r}R = <b class="${g4.net_mean_r != null ? cls(g4.net_mean_r) : ""}">${g4.net_mean_r != null ? R(g4.net_mean_r) : "—"}</b> per trade</span></div></div>` +
+      `<div class="moneyx"><div class="mtitle">Money translation</div>` +
+      `<p>1R is one SL distance. Risking 0.5% of a $10k account = <b>$50 per R</b> → live net so far <b>${live ? "$" + Math.round(live.total_r * 50).toLocaleString("en-US") : "—"}</b>.</p>` +
+      `<p class="dim">Warm-up rows are replayed context, not live proof. Past R never guarantees future R — that is what the live meter is for.</p></div></div></div>`;
+
+    // actives
+    const act = jr.actives || [];
+    html += `<div class="mtitle" style="margin-top:14px">Active paper positions — ${act.length}</div>`;
+    if (act.length) {
+      html += `<div class="siglist">` + act.map(s => {
+        const prog = Math.min(100, (s.bars_elapsed || 0) / s.max_bars * 100);
+        const hit = (s.tp_hits || []).length ? "TP" + (s.tp_hits || []).join("·TP") : "—";
+        return `<div class="sigcard jrcard2"><div class="sig-top">${orgBadge(s.origin)}` +
+          `<span class="dirchip ${s.dir}">${s.dir.toUpperCase()}</span><span class="meth">${s.method}</span><span class="tfs">${s.tf}</span>` +
+          `<span class="mstat">bars ${s.bars_elapsed || 0}/${s.max_bars}</span></div>` +
+          `<div class="why">${s.why || ""}</div>` +
+          `<div class="lvls"><div class="k-entry"><label>entry</label><b>${fmt(s.entry, 1)}</b></div>` +
+          `<div class="k-sl"><label>SL</label><b>${fmt(s.sl, 1)}</b></div>` +
+          `<div class="k-tp"><label>TP1</label><b>${fmt(s.tp1, 1)}</b></div>` +
+          `<div class="k-tp"><label>risk</label><b>${fmt(s.risk, 1)}</b></div></div>` +
+          `<div class="mstats"><span>MFE <b class="${cls(s.mfe_r)}">${R(s.mfe_r)}</b></span>` +
+          `<span>MAE <b class="${cls(-Math.abs(s.mae_r))}">${R(-Math.abs(s.mae_r))}</b></span>` +
+          `<span>TPs hit <b>${hit}</b></span><span>bar ${String(s.created_bar || "").slice(0, 16)}</span></div>` +
+          `<div class="jprog"><i style="width:${Math.max(3, Math.min(100, prog))}%"></i></div></div>`;
+      }).join("") + `</div>`;
+    } else {
+      html += `<div class="flat"><div class="big">Flat — nothing running.</div><div>All journal positions closed. New ones are recorded the moment a method fires on a closed bar.</div></div>`;
+    }
+
+    // closed table
+    const closed = (jr.closed || []).slice(-40).reverse();
+    html += `<div class="mtitle" style="margin-top:14px">Closed rows — latest ${closed.length} of ${(all ? all.n : 0)}</div>`;
+    if (closed.length) {
+      html += `<table class="mtable"><thead><tr><th>closed</th><th>method</th><th>dir</th><th>tf</th><th>entry → exit</th><th>result</th><th>TPs</th><th>R</th><th>MFE</th><th>MAE</th><th>bars</th><th>origin</th></tr></thead><tbody>`;
+      for (const s of closed) {
+        html += `<tr><td>${String(s.exit_time || "").slice(5, 16)}</td><td class="m"><b>${s.method}</b></td>` +
+          `<td class="${s.dir === "long" ? "pos" : "neg"}">${s.dir}</td><td>${s.tf}</td>` +
+          `<td>${fmt(s.entry, 1)} → ${fmt(s.exit, 1)}</td><td>${resBadge(s.result)}</td>` +
+          `<td>${(s.tp_hits || []).join("·") || "—"}</td><td class="${cls(s.r)}"><b>${R(s.r)}</b></td>` +
+          `<td>${R(s.mfe_r)}</td><td>${R(-Math.abs(s.mae_r))}</td><td>${s.bars_elapsed}</td>` +
+          `<td>${orgBadge(s.origin)}</td></tr>`;
+      }
+      html += `</tbody></table>`;
+    }
+
+    // per-method table
+    const pm = Object.entries(pf.per_method || {}).sort((a, b) => (b[1].total_r || 0) - (a[1].total_r || 0));
+    if (pm.length) {
+      html += `<div class="mtitle" style="margin-top:14px">Journal per-method — warm-up + live</div><table class="mtable">` +
+        `<thead><tr><th>method</th><th>tf</th><th>n</th><th>win</th><th>mean R</th><th>total R</th></tr></thead><tbody>`;
+      for (const [name, st] of pm) {
+        html += `<tr><td class="m"><b>${name}</b></td><td>${st.tf}</td><td>${st.n}</td>` +
+          `<td>${(st.win_rate * 100).toFixed(0)}%</td><td class="${cls(st.mean_r)}">${R(st.mean_r)}</td>` +
+          `<td class="${cls(st.total_r)}">${R(st.total_r)}</td></tr>`;
+      }
+      html += `</tbody></table>`;
+    }
+
+    // event ticker
+    const evs = (jr.events || []).slice(-8).reverse();
+    if (evs.length) {
+      html += `<div class="ticker">` + evs.map(e =>
+        `<span><i class="${e.kind === "open" ? "op" : "cl"}"></i>${String(e.at || "").slice(5, 16)} ${e.method} ${e.dir.toUpperCase()} ${e.tf}` +
+        (e.kind === "open" ? " opened" : ` closed ${RES_LABEL[e.result] || e.result} <b class="${cls(e.r)}">${R(e.r)}</b>`) +
+        ` ${e.origin === "live" ? "· live" : ""}</span>`).join("") + `</div>`;
+    }
+
+    // subscribe
+    html += `<div class="subbox"><div class="shead">Every signal, the moment it fires — free during beta</div>` +
+      `<div class="srow"><input id="subemail" type="email" placeholder="you@desk.com" autocomplete="email">` +
+      `<button id="subbtn" type="button">Join the list</button></div>` +
+      `<div class="sresp" id="subresp">One email when the gates open, then the daily digest. Your address is stored in a private dataset — never public, never shared. Paper intelligence; no financial advice.</div></div>`;
+
+    el.innerHTML = html;
+
+    drawJrCurve($("jrcurve"), [
+      { pts: pf.curves.all, color: "#d4a637", width: 1.6 },
+      { pts: pf.curves.live, color: "#2fbf71", width: 2.0 },
+    ]);
+    const jc = $("jrcurve");
+    if (jc) new ResizeObserver(() => drawJrCurve(jc, [
+      { pts: pf.curves.all, color: "#d4a637", width: 1.6 },
+      { pts: pf.curves.live, color: "#2fbf71", width: 2.0 },
+    ])).observe(jc);
+
+    $("subbtn") && $("subbtn").addEventListener("click", doSubscribe);
+    $("subemail") && $("subemail").addEventListener("keydown", (e) => { if (e.key === "Enter") doSubscribe(); });
+  } catch (e) {
+    $("journal").innerHTML = `<div class="errorbox">journal unavailable: ${e.message}</div>`;
+  }
+}
+
+async function doSubscribe() {
+  const email = $("subemail").value.trim();
+  const el = $("subresp");
+  if (!email) { el.textContent = "enter an email first"; el.className = "sresp warn"; return; }
+  $("subbtn").disabled = true;
+  try {
+    const r = await fetch("/api/subscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+    const d = await r.json();
+    if (d.ok) {
+      el.innerHTML = `You're <b>#${d.position}</b> on the list${d.already ? " (already there — welcome back)" : ""}. One email when the gates open, then the daily digest. Nothing else, ever.`;
+      el.className = "sresp ok";
+    } else { el.textContent = d.error || "could not save — try again"; el.className = "sresp warn"; }
+  } catch (e2) {
+    el.textContent = "network error — try again"; el.className = "sresp warn";
+  } finally { $("subbtn").disabled = false; }
+}
+
 /* header overview */
 let lastSpot = null;
 async function loadOverview() {
@@ -508,9 +663,11 @@ loadOverview(); loadCandles(); loadSignals();
 setTimeout(loadMethods, 1200);        // after scan so "fired" marks show
 setTimeout(() => { loadIndicators(); loadMacro(); loadPrediction(); }, 800);
 setTimeout(loadMoney, 1500);
+setTimeout(loadJournal, 900);
 setInterval(loadOverview, 10000);
 setInterval(loadCandles, 60000);
 setInterval(loadSignals, 60000);
+setInterval(loadJournal, 120000);
 setInterval(loadIndicators, 300000);
 setInterval(loadMacro, 300000);
 setInterval(loadPrediction, 300000);

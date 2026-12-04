@@ -7,7 +7,7 @@ sdk: docker
 app_port: 7860
 pinned: true
 license: mit
-short_description: XAU/USD signal engine — 13 methods, walk-forward proofs
+short_description: XAU/USD signal engine — live track record journal
 ---
 
 # GOLD DESK AI — XAU/USD intelligence terminal
@@ -21,6 +21,8 @@ A live gold trading desk that shows **the whole research engine**, not just a ch
 - **Indicator panel** — 20+ live indicators (trend, momentum, volatility, structure, session, statistics, seasonality, macro cross-asset).
 - **Macro strip** — DXY, US 10Y, silver, gold/silver ratio, S&P 500, BTC.
 - **Naive prediction** — T+1/T+2 with a 95% band. No model is published until it beats the naive in validation; until then the naive *is* the prediction. That is the rule, not a UI limitation.
+- **Live track record — the forward journal.** Every signal the engine fires from boot onward is recorded the moment it appears on a closed bar and advanced bar-by-bar with the exact replay rules (SL first, partial TPs 50/30/20, timeout) until it closes and banks its R. The previous 30 days are shown as a labelled *warm-up replay* — context, never counted as live proof. The raw record is mirrored to the public dataset [`VitalCheffe/gold-desk-journal`](https://huggingface.co/datasets/VitalCheffe/gold-desk-journal) so it survives restarts and anyone can verify it. The journal **is the G3 gate meter**: it measures live paper days (0 → 30) and net expectancy after friction in real time — the two gates that decide when real money starts.
+- **Signal list (beta)** — an email waitlist captured through the Space, stored in a **private** dataset, for the moment the gates open.
 
 **Paper intelligence only.** No orders are ever sent; no capital is at risk.
 
@@ -59,3 +61,16 @@ mixed. What it shows, honestly:
 
 Signal-level data behind this panel:
 https://www.kaggle.com/datasets/aminehrc/gold-desk-ai-xauusd-deep-walkforward
+
+## The forward journal (Dec 2026)
+
+The 8-year panel measures the engine's *history*; the **forward journal** measures
+its *now*. Every signal is timestamped at birth (closed-bar scan), tracked through
+its life (MFE/MAE, TP legs) and closed under the same discipline as the replays.
+Cumulative R is banked row by row and pushed to the public dataset above —
+the desk's own claim, verifiable by anyone, from a cold start to any day you check.
+
+The two gates it meters live: **G3** (30 days of live paper, net positive after
+friction) and **G4** (net expectancy per trade > 0.058 R friction). The day both
+open alongside G1/G2, the waitlist gets its one email — and the machine, not a
+promise, made that call.

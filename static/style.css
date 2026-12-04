@@ -205,3 +205,47 @@ table.mtable tr:hover td { background: rgba(255,255,255,.025); }
 .answer h3 { font-size: 13px; margin-bottom: 8px; color: var(--gold2); }
 .answer p { font-size: 12px; line-height: 1.7; color: var(--txt); }
 .answer .src { font-size: 10.5px; color: var(--dim); margin-top: 9px; }
+
+/* ── live track record (forward journal) ─────────────────── */
+.jrgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 9px; }
+.jrcard { border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; background: rgba(255,255,255,.03); }
+.jrcard label { display: block; font-size: 9.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); }
+.jrcard b { display: block; font-family: var(--mono); font-size: 19px; margin: 3px 0 2px; }
+.jrcard b i { font-style: normal; font-size: 11px; color: var(--dim); margin-left: 2px; }
+.jrcard span { font-size: 10px; color: var(--dim); line-height: 1.4; display: block; }
+.jrcard.good b { color: var(--green); }
+.jrcard.bad b { color: var(--red); }
+.gatesbox { display: flex; flex-direction: column; gap: 9px; }
+.moneyx { border: 1px solid rgba(212,166,55,.3); background: rgba(212,166,55,.05); border-radius: 9px; padding: 10px 12px; }
+.moneyx p { font-size: 11.5px; line-height: 1.6; color: var(--txt); }
+.moneyx p.dim { color: var(--dim); font-size: 10.5px; }
+.jrcard2 { position: relative; }
+.mstat { font-family: var(--mono); font-size: 10px; color: var(--dim); margin-left: auto; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+.jprog { height: 3px; border-radius: 3px; background: rgba(35,42,54,.9); margin-top: 9px; overflow: hidden; }
+.jprog i { display: block; height: 100%; background: linear-gradient(90deg, #b8860b, #f5d76e); }
+.orgb { font-size: 9px; letter-spacing: 1px; font-weight: 800; padding: 2px 7px; border-radius: 20px; text-transform: uppercase; }
+.orgb.live { background: rgba(47,191,113,.15); color: var(--green); border: 1px solid rgba(47,191,113,.4); }
+.orgb.replay { background: rgba(139,147,163,.15); color: var(--dim); border: 1px solid rgba(139,147,163,.35); }
+.resb { font-size: 9.5px; letter-spacing: .6px; padding: 2px 7px; border-radius: 20px; font-weight: 700; text-transform: uppercase; }
+.resb.good { background: rgba(47,191,113,.13); color: var(--green); }
+.resb.bad { background: rgba(239,68,68,.13); color: var(--red); }
+.resb.flat { background: rgba(139,147,163,.13); color: var(--dim); }
+.ticker { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+.ticker span { display: inline-flex; align-items: center; gap: 5px; }
+.ticker i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.ticker i.op { background: var(--gold); }
+.ticker i.cl { background: var(--dim); }
+.ticker b { color: var(--txt); }
+
+/* ── subscribe (lead capture) ────────────────────────────── */
+.subbox { margin-top: 14px; border: 1px solid rgba(212,166,55,.35); background: rgba(212,166,55,.05); border-radius: 10px; padding: 13px 15px; }
+.shead { font-size: 13px; font-weight: 700; color: var(--gold2); margin-bottom: 9px; }
+.srow { display: flex; gap: 8px; max-width: 460px; }
+.srow input { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--txt); border-radius: 8px; padding: 9px 12px; font-size: 13px; font-family: var(--mono); outline: none; }
+.srow input:focus { border-color: var(--gold); }
+.srow button { background: linear-gradient(135deg, #b8860b, #d4a637); color: #1a1200; font-weight: 800; border: none; border-radius: 8px; padding: 9px 18px; cursor: pointer; font-size: 12.5px; letter-spacing: .4px; }
+.srow button:disabled { opacity: .55; cursor: wait; }
+.sresp { font-size: 11px; color: var(--dim); margin-top: 8px; line-height: 1.55; }
+.sresp.ok { color: var(--green); }
+.sresp.warn { color: var(--gold2); }
+
